@@ -1,0 +1,74 @@
+x-app-environment: &app-environment
+  APP_NAME: ${APP_NAME:-Inventory Service}
+  APP_ENV: ${APP_ENV:-local}
+  APP_KEY: ${APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  APP_URL: ${APP_URL:-http://inventory.localhost}
+  LOG_CHANNEL: ${LOG_CHANNEL:-stack}
+  LOG_LEVEL: ${LOG_LEVEL:-debug}
+  DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+  DATABASE_URL: ${DATABASE_URL:-postgresql://USER:PASSWORD@HOST.neon.tech/DBNAME?sslmode=require}
+  DB_SSLMODE: ${DB_SSLMODE:-require}
+  CACHE_STORE: ${CACHE_STORE:-database}
+  QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+  SESSION_DRIVER: ${SESSION_DRIVER:-database}
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-inventory@example.com}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Inventory Service}
+  REPORT_DISK: ${REPORT_DISK:-local}
+  NOTIFICATION_WEBHOOK_URL: ${NOTIFICATION_WEBHOOK_URL:-}
+
+services:
+  traefik:
+    image: traefik:v3.1
+    command:
+      - --api.dashboard=true
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - inventory
+
+  pencatatan:
+    build:
+      context: .
+    environment: *app-environment
+    command: sh -c "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"
+    ports:
+      - "8000:8000"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.inventory.rule=Host(`${TRAEFIK_HOST:-inventory.localhost}`)
+      - traefik.http.routers.inventory.entrypoints=web
+      - traefik.http.services.inventory.loadbalancer.server.port=8000
+    networks:
+      - inventory
+
+  cetak-laporan:
+    build:
+      context: .
+    environment: *app-environment
+    command: php artisan queue:work database --queue=reports --tries=3 --sleep=2
+    depends_on:
+      - pencatatan
+    networks:
+      - inventory
+
+  notif-komunikasi:
+    build:
+      context: .
+    environment: *app-environment
+    command: php artisan queue:work database --queue=notifications --tries=3 --sleep=2
+    depends_on:
+      - pencatatan
+    networks:
+      - inventory
+
+networks:
+  inventory:
+    driver: bridge
