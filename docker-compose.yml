@@ -3,12 +3,12 @@ x-app-environment: &app-environment
   APP_ENV: ${APP_ENV:-local}
   APP_KEY: ${APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
   APP_DEBUG: ${APP_DEBUG:-true}
-  APP_URL: ${APP_URL:-http://inventory.localhost}
+  APP_URL: ${APP_URL:-http://localhost}
   LOG_CHANNEL: ${LOG_CHANNEL:-stack}
   LOG_LEVEL: ${LOG_LEVEL:-debug}
   DB_CONNECTION: ${DB_CONNECTION:-pgsql}
-  DATABASE_URL: ${DATABASE_URL:-postgresql://USER:PASSWORD@HOST.neon.tech/DBNAME?sslmode=require}
-  DB_SSLMODE: ${DB_SSLMODE:-require}
+  DATABASE_URL: ${DATABASE_URL:-postgresql://inventory:inventory@database:5432/inventory}
+  DB_SSLMODE: ${DB_SSLMODE:-prefer}
   CACHE_STORE: ${CACHE_STORE:-database}
   QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
   SESSION_DRIVER: ${SESSION_DRIVER:-database}
@@ -19,18 +19,34 @@ x-app-environment: &app-environment
   NOTIFICATION_WEBHOOK_URL: ${NOTIFICATION_WEBHOOK_URL:-}
 
 services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-inventory}
+      POSTGRES_USER: ${POSTGRES_USER:-inventory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inventory}
+    volumes:
+      - inventory-database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - inventory
+
   traefik:
     image: traefik:v3.1
     command:
       - --api.dashboard=true
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --providers.file.watch=true
       - --entrypoints.web.address=:80
     ports:
       - "80:80"
       - "8080:8080"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
     networks:
       - inventory
 
@@ -39,13 +55,11 @@ services:
       context: .
     environment: *app-environment
     command: sh -c "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"
+    depends_on:
+      database:
+        condition: service_healthy
     ports:
       - "8000:8000"
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.inventory.rule=Host(`${TRAEFIK_HOST:-inventory.localhost}`)
-      - traefik.http.routers.inventory.entrypoints=web
-      - traefik.http.services.inventory.loadbalancer.server.port=8000
     networks:
       - inventory
 
@@ -55,7 +69,10 @@ services:
     environment: *app-environment
     command: php artisan queue:work database --queue=reports --tries=3 --sleep=2
     depends_on:
-      - pencatatan
+      pencatatan:
+        condition: service_started
+      database:
+        condition: service_healthy
     networks:
       - inventory
 
@@ -65,10 +82,16 @@ services:
     environment: *app-environment
     command: php artisan queue:work database --queue=notifications --tries=3 --sleep=2
     depends_on:
-      - pencatatan
+      pencatatan:
+        condition: service_started
+      database:
+        condition: service_healthy
     networks:
       - inventory
 
 networks:
   inventory:
     driver: bridge
+
+volumes:
+  inventory-database:

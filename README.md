@@ -1,6 +1,6 @@
 # Inventory Laravel
 
-Aplikasi inventory berbasis Laravel, PostgreSQL Neon, Docker Compose, dan Traefik.
+Aplikasi inventory berbasis Laravel, PostgreSQL, Docker Compose, dan Traefik.
 
 ## Service
 
@@ -11,21 +11,24 @@ Aplikasi inventory berbasis Laravel, PostgreSQL Neon, Docker Compose, dan Traefi
 ## Menjalankan
 
 1. Salin `.env.example` menjadi `.env`.
-2. Isi `DATABASE_URL` dari Neon, contoh:
-
-   ```env
-   DATABASE_URL=postgresql://USER:PASSWORD@HOST.neon.tech/DBNAME?sslmode=require
-   DB_SSLMODE=require
-   APP_KEY=base64:isi-dengan-key-laravel-untuk-production
-   ```
-
-3. Build dan jalankan:
+2. Build dan jalankan:
 
    ```bash
    docker compose up --build
    ```
 
-4. Buka `http://inventory.localhost`.
+3. Buka:
+
+   - Aplikasi inventory via Traefik: `http://localhost`
+   - Aplikasi inventory langsung: `http://localhost:8000`
+   - Dashboard Traefik: `http://localhost:8080`
+
+Secara default Compose menjalankan PostgreSQL lokal di service `database`, sehingga aplikasi bisa langsung dipakai. Jika ingin memakai Neon, ganti `DATABASE_URL` dan `DB_SSLMODE` di `.env`, contoh:
+
+```env
+DATABASE_URL=postgresql://USER:PASSWORD@HOST.neon.tech/DBNAME?sslmode=require
+DB_SSLMODE=require
+```
 
 Untuk mengganti `APP_KEY` default development, jalankan:
 

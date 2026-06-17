@@ -1,0 +1,13 @@
+http:
+  routers:
+    inventory:
+      rule: "Host(`localhost`)"
+      entryPoints:
+        - web
+      service: inventory
+
+  services:
+    inventory:
+      loadBalancer:
+        servers:
+          - url: "http://pencatatan:8000"
